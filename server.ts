@@ -3,8 +3,14 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 
-const apiKey = process.env.GEMINI_API_KEY || "AIzaSyCmTeaSrqHR1TchIHOwgTGsitTPDB_aUwo";
-const ai = new GoogleGenAI({ apiKey: apiKey });
+// دالة لتدوير المفاتيح (Key Rotation)
+function getRotatedApiKey(): string | null {
+  const keysStr = process.env.GEMINI_API_KEY;
+  if (!keysStr) return null;
+  const keys = keysStr.split(',').map(k => k.trim()).filter(k => k.length > 0);
+  if (keys.length === 0) return null;
+  return keys[Math.floor(Math.random() * keys.length)];
+}
 
 async function startServer() {
   const app = express();
@@ -23,9 +29,13 @@ async function startServer() {
         style
       } = req.body;
 
-      if (!apiKey) {
-        return res.status(500).json({ error: "Gemini API key is not configured." });
+      const currentApiKey = getRotatedApiKey();
+      if (!currentApiKey) {
+        return res.status(500).json({ error: "Gemini API key is not configured. يرجى إضافة مفتاح API في متغيرات البيئة." });
       }
+
+      // تهيئة عميل الذكاء الاصطناعي بالمفتاح المختار
+      const ai = new GoogleGenAI({ apiKey: currentApiKey });
 
       let systemInstruction = `أنت خبير تربوي ومفتش في التربية والتعليم للأنظمة العربية (خاصة النظام الجزائري).
 مهمتك هي مساعدة الأساتذة في إعداد وثائق تربوية احترافية (مذكرات، اختبارات، سلاسل تمارين، ملخصات).
