@@ -1,0 +1,6 @@
+{
+  "name": "Pro Fiche Générateur",
+  "description": "Application tool for teachers to generate lesson plans, exams, series, and summaries with AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
