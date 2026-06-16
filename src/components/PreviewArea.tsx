@@ -17,16 +17,30 @@ export function PreviewArea({ content, theme }: Props) {
   const getThemeClasses = (theme: StyleTheme) => {
     switch (theme) {
       case 'professional': return 'font-cairo text-slate-900 bg-white shadow-sm border-slate-200 print:shadow-none print:border-none';
-      case 'classic': return 'font-serif text-black border-double border-4 border-slate-800 bg-[#fdfaf6] print:bg-white print:border-black';
+      case 'classic': return 'font-serif text-black border-double border-4 border-slate-800 bg-[#fefdfb] print:bg-white print:border-black';
       case 'creative': return 'font-tajawal text-slate-800 bg-gradient-to-br from-indigo-50/50 to-purple-50/50 border-indigo-100 rounded-2xl print:bg-none print:rounded-none';
-      case 'distinctive': return 'font-cairo text-slate-800 border-l-4 border-indigo-600 bg-white print:border-black';
-      case 'fantastic': return 'font-tajawal text-indigo-950 bg-indigo-50/30 border-dashed border-2 border-indigo-300 print:bg-white print:border-solid print:border-black';
-      case 'natural': return 'font-cairo text-emerald-950 bg-emerald-50/30 border-emerald-200 border-b-4 print:bg-white print:border-black';
-      case 'simple': return 'font-cairo text-gray-900 bg-white border-0 print:border-none';
-      case 'dynamic': return 'font-tajawal text-slate-800 shadow-lg border-t-8 border-indigo-500 bg-white print:shadow-none print:border-black';
+      case 'distinctive': return 'font-cairo text-slate-800 border-l-8 border-indigo-600 bg-white print:border-black';
+      case 'fantastic': return 'font-tajawal text-indigo-950 bg-[#faf5ff] border-dashed border-2 border-fuchsia-300 print:bg-white print:border-solid print:border-black';
+      case 'natural': return 'font-cairo text-emerald-950 bg-emerald-50/30 border-emerald-200 border-t-8 print:bg-white print:border-black';
+      case 'simple': return 'font-cairo text-gray-900 bg-white border border-gray-100 print:border-none';
+      case 'dynamic': return 'font-tajawal text-slate-800 shadow-xl border-t-8 border-r-8 border-blue-500 bg-white print:shadow-none print:border-black';
       default: return 'font-cairo text-slate-800 bg-white border-slate-200';
     }
   };
+
+  const getTableStyles = (theme: StyleTheme) => {
+    switch (theme) {
+      case 'classic': return { border: 'border-slate-800', thBg: 'bg-stone-200', thText: 'text-stone-900', hColor: 'text-stone-900', accent: 'border-stone-800' };
+      case 'creative': return { border: 'border-purple-200', thBg: 'bg-gradient-to-l from-indigo-100 to-purple-100', thText: 'text-indigo-900', hColor: 'text-indigo-700', accent: 'border-indigo-200' };
+      case 'natural': return { border: 'border-emerald-300', thBg: 'bg-emerald-100', thText: 'text-emerald-900', hColor: 'text-emerald-800', accent: 'border-emerald-200 text-emerald-600' };
+      case 'fantastic': return { border: 'border-fuchsia-300', thBg: 'bg-fuchsia-100', thText: 'text-fuchsia-900', hColor: 'text-fuchsia-700', accent: 'border-fuchsia-200 text-fuchsia-500' };
+      case 'dynamic': return { border: 'border-blue-400', thBg: 'bg-blue-600', thText: 'text-white', hColor: 'text-blue-700', accent: 'border-blue-500 text-blue-500' };
+      case 'distinctive': return { border: 'border-indigo-200', thBg: 'bg-indigo-600', thText: 'text-white', hColor: 'text-indigo-900', accent: 'border-indigo-600 text-indigo-600' };
+      default: return { border: 'border-slate-300', thBg: 'bg-slate-100', thText: 'text-slate-800', hColor: 'text-slate-800', accent: 'border-slate-300 text-slate-600' };
+    }
+  };
+
+  const tStyle = getTableStyles(theme);
 
   const handlePrint = () => {
     window.print();
@@ -95,17 +109,17 @@ export function PreviewArea({ content, theme }: Props) {
       >
         <ReactMarkdown
           components={{
-            h1: ({node, ...props}) => <h1 className="text-3xl font-bold mb-6 text-center border-b pb-4" {...props} />,
-            h2: ({node, ...props}) => <h2 className="text-2xl font-bold mt-8 mb-4 border-b border-dashed pb-2" {...props} />,
-            h3: ({node, ...props}) => <h3 className="text-xl font-bold mt-6 mb-3" {...props} />,
+            h1: ({node, ...props}) => <h1 className={cn("text-3xl font-bold mb-6 text-center pb-4 border-b", tStyle.hColor, tStyle.accent)} {...props} />,
+            h2: ({node, ...props}) => <h2 className={cn("text-2xl font-bold mt-8 mb-4 border-dashed pb-2 border-b", tStyle.hColor, tStyle.accent)} {...props} />,
+            h3: ({node, ...props}) => <h3 className={cn("text-xl font-bold mt-6 mb-3", tStyle.hColor)} {...props} />,
             p: ({node, ...props}) => <p className="mb-4 leading-relaxed text-lg" {...props} />,
-            ul: ({node, ...props}) => <ul className="list-disc list-inside mb-4 space-y-2 marker:text-indigo-500" {...props} />,
+            ul: ({node, ...props}) => <ul className={cn("list-disc list-inside mb-4 space-y-2", tStyle.accent.includes('text') ? tStyle.accent.split(' ').find(c => c.startsWith('text-')) : 'marker:text-indigo-500')} {...props} />,
             ol: ({node, ...props}) => <ol className="list-decimal list-inside mb-4 space-y-2 marker:font-bold" {...props} />,
             li: ({node, ...props}) => <li className="text-lg" {...props} />,
-            strong: ({node, ...props}) => <strong className="font-bold font-tajawal" {...props} />,
-            table: ({node, ...props}) => <div className="overflow-x-auto mb-6"><table className="w-full border-collapse border border-slate-300" {...props} /></div>,
-            th: ({node, ...props}) => <th className="border border-slate-300 bg-slate-100 p-3 text-right font-bold" {...props} />,
-            td: ({node, ...props}) => <td className="border border-slate-300 p-3 align-top" {...props} />,
+            strong: ({node, ...props}) => <strong className={cn("font-bold font-tajawal", tStyle.hColor)} {...props} />,
+            table: ({node, ...props}) => <div className="overflow-x-auto mb-6"><table className={cn("w-full border-collapse border", tStyle.border)} {...props} /></div>,
+            th: ({node, ...props}) => <th className={cn("border p-3 text-right font-bold", tStyle.border, tStyle.thBg, tStyle.thText)} {...props} />,
+            td: ({node, ...props}) => <td className={cn("border p-3 align-top", tStyle.border)} {...props} />,
           }}
         >
           {content}

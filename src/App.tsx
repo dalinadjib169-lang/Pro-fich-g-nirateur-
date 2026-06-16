@@ -96,7 +96,8 @@ export default function App() {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => null);
-        throw new Error((errData && errData.error) || 'فشل الاتصال بخادم الذكاء الاصطناعي. قد يكون مفتاح API غير متوفر أو غير صالح.');
+        console.error("Server API Error Data:", errData);
+        throw new Error((errData && errData.error) ? `${errData.error} (التفاصيل: ${errData.details || 'بدون تفاصيل'})` : `فشل الاتصال بخادم الذكاء الاصطناعي (Status: ${response.status}). قد يكون مفتاح API غير متوفر أو غير صالح.`);
       }
 
       const data = await response.json();

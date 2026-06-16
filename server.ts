@@ -5,10 +5,26 @@ import { createServer as createViteServer } from "vite";
 
 // دالة لتدوير المفاتيح (Key Rotation)
 function getRotatedApiKey(): string | null {
-  const keysStr = process.env.GEMINI_API_KEY;
-  if (!keysStr) return null;
-  const keys = keysStr.split(',').map(k => k.trim()).filter(k => k.length > 0);
+  const keys: string[] = [];
+  
+  // تجميع كل المفاتيح من المتغيرات التي تبدأ بـ GEMINI_API_KEY
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith('GEMINI_API_KEY') && value) {
+      // قد يكون هناك عدة مفاتيح مفصولة بفاصلة في متغير واحد
+      const subKeys = value.split(',').map(k => k.trim()).filter(k => k.length > 0);
+      keys.push(...subKeys);
+    }
+  }
+
+  // استخدام المفتاح الافتراضي في حال لم يتم العثور على أي مفتاح في متغيرات البيئة
+  // تمت إزالة المفتاح الثابت لأنه تم الإبلاغ عن تسريبه
+  // if (keys.length === 0) {
+  //   keys.push("YOUR_KEY_HERE");
+  // }
+
   if (keys.length === 0) return null;
+  
+  // اختيار مفتاح عشوائي
   return keys[Math.floor(Math.random() * keys.length)];
 }
 
@@ -57,7 +73,10 @@ async function startServer() {
 
       if (documentType === 'fiche') {
         taskPrompt = `المطلوب: قم بإعداد "مذكرة تربوية" (Lesson Plan) وتدرج بيداغوجي كامل مفصل بناءً على المعطيات أعلاه.
-تضمّن الكفاءات الختامية، الوضعية الانطلاقية، سيرورة التعلم (تمهيد، بناء التعلمات، تقويم تکويني/ختامي)، مع تحديد المدة الزمنية وأنشطة الأستاذ والتلميذ.`;
+**هام جداً لهيكلة المذكرة (حسب المنهج الجزائري):**
+1. يجب أن تبدأ المذكرة بـ "ترويسة" (رأس الورقة) تحتوي على معلومات الأستاذ، المادة، الطور، المستوى، المقطع التعلمي والمورد المعرفي بشكل منظم.
+2. يجب بناء "سيرورة التعلم" أو الأنشطة داخل **جدول Markdown** (المراحل، المدة، أنشطة الأستاذ، أنشطة التلميذ، التقويم). لا تكتبها كنص عادي، بل يجب أن تكون في جدول.
+3. تضمّن الكفاءات الختامية، الوضعية الانطلاقية (إن وجدت)، وسيرورة التعلم (تمهيد، بناء التعلمات، تقويم تکويني/ختامي).`;
       } else if (documentType === 'exam') {
         let examDetails = `تفاصيل الاختبار المطلوب:
 - عدد التمارين: ${specificConfig.numExercises}
@@ -85,12 +104,27 @@ ${examDetails}
          languagePrompt = "الرجاء كتابة المخرجات (المذكرة/الاختبار/السلسلة) باللغة الإنجليزية (ما عدا الترويسة والعناوين العامة إذا لزم الأمر، لكن المحتوى الأساسي بالإنجليزية).";
       }
 
-      let finalPrompt = `${dataContext}\n\n${taskPrompt}\n\n${languagePrompt}\n\nالتوجيهات الإضافية من الأستاذ: ${aiPrompt}\n\n
-توجيهات التنسيق: استخدم Markdown لتنسيق النص. استخدم العناوين (H1, H2, H3)، القوائم المققطة، الجداول إذا لزم الأمر، والخط الغامق للتركيز.
-لا تضف أي مقدمات أو خاتمات خارجة عن النص المطلوب (أعطني المحتوى المباشر الجاهز للاستخدام).`;
+      let stylePrompt = "استخدم أسلوباً أكاديمياً وتربوياً رسمياً.";
+      if (style) {
+        stylePrompt = `الستايل المطلوب للمخرجات: ${style}. 
+        يجب أن تتبنى نبرة وصياغة تتناسب مع هذا الستايل. 
+        - إذا كان "إبداعي" (Creative): استخدم أفكاراً غير تقليدية وتنسيقات جذابة.
+        - إذا كان "طبيعي" (Natural): اجعل النص سلساً وقريباً للفهم البسيط والمباشر.
+        - إذا كان "خرافي" (Epic): استخدم صياغة قوية جداً وحماسية مع عبارات ملهمة.
+        - إذا كان "احترافي" (Professional): استخدم مصطلحات بيداغوجية دقيقة جداً وعالية المستوى.
+        - إذا كان "بسيط": بسّط المعلومات لأقصى حد.`;
+      }
+
+      let finalPrompt = `النمط والستايل المطلوب للمخرجات: ${stylePrompt}\n\n${dataContext}\n\n${taskPrompt}\n\n${languagePrompt}\n\nالتوجيهات الإضافية من الأستاذ: ${aiPrompt}\n\n
+توجيهات الهيكلة والتنسيق الإجبارية: 
+1. يجب استخدام تنسيق Markdown للناتج النهائي بالكامل.
+2. المذكرة يجب أن تحتوي على ترويسة (Header) تضم معلومات المؤسسة، الأستاذ، المادة والمستوى في شكل نقاط أو جدول صغير.
+3. سير الدرس (التمهيد، بناء التعلمات، التقويم) يجب أن يوضع بالتفصيل في **جدول Markdown** (Table) يحتوي على الأعمدة التالية على الأقل: [المراحل، المدة الزمنية، أنشطة الأستاذ، أنشطة التلميذ، التقويم]. إذا لم تستخدم جدول Markdown لسيرورة الدرس سيعتبر المخرج خاطئاً.
+4. تأكد أن كل أسلوب (Style) يتم تطبيقه في طريقة صياغة الكلمات والعناوين والمقدمات.
+لا تضف أي مقدمات أو خاتمات خارجة عن النص (أعطني المحتوى المباشر الجاهز للاستخدام).`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-2.0-flash",
         contents: [{ role: "user", parts: [{ text: finalPrompt }] }],
         config: {
           systemInstruction: systemInstruction,
@@ -101,8 +135,24 @@ ${examDetails}
       res.json({ result: response.text });
 
     } catch (error: any) {
-      console.error("AI Generation Error:", error);
-      res.status(500).json({ error: error.message || "Failed to generate content" });
+      console.error("AI Generation Error Details:", error);
+      const errorMsg = error.message || error.toString() || "Failed to generate content";
+      
+      if (error.status === 403 || errorMsg.includes("leaked") || errorMsg.includes("PERMISSION_DENIED")) {
+        return res.status(500).json({ 
+          error: "لقد تم إيقاف مفتاح API الحالي بسبب تسريبه. يرجى إضافة مفتاح API جديد وصالح في قسم 'أسرار' (Secrets) أو من خلال Vercel.", 
+          details: error.statusText || error.status || "403 Forbidden"
+        });
+      }
+
+      if (error.status === 429 || errorMsg.includes("429") || errorMsg.includes("Quota") || errorMsg.includes("quota")) {
+        return res.status(500).json({ 
+          error: "لقد نفذ رصيد مفتاحك المجاني (Quota). لكي تعمل المعاينة هنا، عليك إضافة مفاتيحك الخاصة في قسم (أسرار Secrets) في هذه المنصة. أما في Vercel فسيعمل التطبيق إذا أضفت المتغيرات هناك.", 
+          details: error.statusText || error.status || "429 Too Many Requests"
+        });
+      }
+
+      res.status(500).json({ error: errorMsg, details: error.statusText || error.status });
     }
   });
 
