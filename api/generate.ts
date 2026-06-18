@@ -4,16 +4,25 @@ import { GoogleGenAI } from "@google/genai";
 function getAllApiKeys(): string[] {
   const keys: string[] = [];
   
-  // تجميع كل المفاتيح من المتغيرات التي تبدأ بـ GEMINI_API_KEY
+  // تجميع كل المفاتيح المحتملة للذكاء الاصطناعي
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith('GEMINI_API_KEY') && value) {
-      // قد يكون هناك عدة مفاتيح مفصولة بفاصلة في متغير واحد
-      const subKeys = value.split(',').map(k => k.trim()).filter(k => k.length > 0);
+    if (!value) continue;
+    
+    // شروط للتعرف على مفاتيح Gemini
+    const isGeminiKey = 
+      key.includes('GEMINI') || 
+      key.includes('API_KEY') ||
+      value.startsWith('AIzaSy');
+
+    if (isGeminiKey) {
+      // قد يكون هناك عدة مفاتيح مفصولة بفاصلة أو مسافة
+      const subKeys = value.split(/[,;\s]+/).map(k => k.trim()).filter(k => k.length > 0 && k.startsWith('AIzaSy'));
       keys.push(...subKeys);
     }
   }
 
-  return keys;
+  // إزالة التكرار إن وجد
+  return Array.from(new Set(keys));
 }
 
 // دالة لخلط المصفوفة (Shuffle) لتوزيع الضغط على المفاتيح
@@ -45,12 +54,9 @@ export default async function handler(req, res) {
       let lastError = null;
       let finalResponseText = null;
 
-      for (const currentApiKey of shuffledKeys) {
-        try {
-          // تهيئة عميل الذكاء الاصطناعي بالمفتاح المختار
-          const ai = new GoogleGenAI({ apiKey: currentApiKey });
-
-          let systemInstruction = `أنت خبير تربوي ومفتش في التربية والتعليم للأنظمة العربية (خاصة النظام الجزائري).
+      let success = false;
+      
+      let systemInstruction = `أنت خبير تربوي ومفتش في التربية والتعليم للأنظمة العربية (خاصة النظام الجزائري).
 مهمتك هي مساعدة الأساتذة في إعداد وثائق تربوية احترافية (مذكرات، اختبارات، سلاسل تمارين، ملخصات).
 يجب أن يكون الناتج النهائي دقيقاً، لغة عربية سليمة، ومهيكلاً بشكل يسهل قراءته وطباعته.`;
 
@@ -122,61 +128,67 @@ ${examDetails}
 4. تأكد أن كل أسلوب (Style) يتم تطبيقه في طريقة صياغة الكلمات والعناوين والمقدمات.
 لا تضف أي مقدمات أو خاتمات خارجة عن النص (أعطني المحتوى المباشر الجاهز للاستخدام).`;
 
-          const response = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: [{ role: "user", parts: [{ text: finalPrompt }] }],
-            config: {
-              systemInstruction: systemInstruction,
-              temperature: 0.7,
+      const fallbackModels = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-pro"];
+      
+      for (const currentApiKey of shuffledKeys) {
+        if (success) break;
+        
+        let skipKey = false;
+        for (const currentModel of fallbackModels) {
+          if (skipKey) break;
+
+          try {
+            // تهيئة عميل الذكاء الاصطناعي بالمفتاح المختار
+            const ai = new GoogleGenAI({ apiKey: currentApiKey });
+            
+            const response = await ai.models.generateContent({
+              model: currentModel,
+              contents: [{ role: "user", parts: [{ text: finalPrompt }] }],
+              config: {
+                systemInstruction: systemInstruction,
+                temperature: 0.7,
+              }
+            });
+
+            finalResponseText = response.text;
+            success = true;
+            break; // نجحنا في طلب الاستجابة
+          } catch (error: any) {
+            console.warn(`Error with API key on model ${currentModel}`, error?.message);
+            lastError = error;
+            
+            const errorMsg = error?.message || error?.toString() || "";
+            if (error?.status === 403 || errorMsg.includes("leaked") || errorMsg.includes("PERMISSION_DENIED")) {
+              skipKey = true;
             }
-          });
-
-          finalResponseText = response.text;
-          break; // نجحنا في طلب الاستجابة
-        } catch (error) {
-          console.warn(`Error with current API key, trying another...`, error?.status || error?.message);
-          lastError = error;
-          
-          const errorMsg = error.message || error.toString() || "Failed to generate content";
-          
-          if (error.status === 429 || errorMsg.includes("429") || errorMsg.includes("Quota") || errorMsg.includes("quota")) {
-            continue;
           }
-          if (error.status === 403 || errorMsg.includes("leaked") || errorMsg.includes("PERMISSION_DENIED")) {
-            continue;
-          }
-
-          // غير ذلك نتوقف
-          break;
         }
       }
 
-      if (finalResponseText) {
+      if (success && finalResponseText) {
         return res.status(200).json({ result: finalResponseText });
       }
 
-      // إذا وصلنا هنا يعني كل المفاتيح فشلت أو حدث خطأ آخر
       const error = lastError;
-      console.error("AI Generation Error Details (Final):", error);
-      const errorMsg = error?.message || error?.toString() || "Failed to generate content";
+      const errorMsg = error?.message || error?.toString() || "Unknown error";
       
       if (error?.status === 403 || errorMsg.includes("leaked") || errorMsg.includes("PERMISSION_DENIED")) {
         return res.status(500).json({ 
-          error: "لقد تم إيقاف جميع مفاتيح API الحالية لأنها مسربة أو غير صالحة. يرجى إضافة مفاتيح جديدة.", 
-          details: error?.statusText || error?.status || "403 Forbidden"
+          error: "تم إيقاف مفتاح الـ API الخاص بك لأنه مسرب (Leaked). يرجى إضافة مفتاح جديد صالح من منصة Google AI Studio لكي يعمل التطبيق.", 
+          details: "403 Forbidden"
         });
       }
 
       if (error?.status === 429 || errorMsg.includes("429") || errorMsg.includes("Quota") || errorMsg.includes("quota")) {
         return res.status(500).json({ 
-          error: "لقد نفذ رصيد جميع المفاتيح المجانية المتاحة (Quota/429). الرجاء إضافة مفاتيح API إضافية أو الانتظار.", 
-          details: error?.statusText || error?.status || "429 Too Many Requests"
+          error: "لقد نفذ الرصيد المتاح لمفتاح API المجاني الخاص بك (Quota / 429). الرجاء إنشاء مفتاح API جديد أو ترقية الحساب.", 
+          details: "429 Too Many Requests"
         });
       }
 
-      return res.status(500).json({ error: errorMsg, details: error?.statusText || error?.status });
+      return res.status(500).json({ error: "فشل في توليد المحتوى بسبب خطأ غير معروف.", details: errorMsg });
 
-  } catch (error) {
+  } catch (error: any) {
       console.error("Unexpected Error Details:", error);
       return res.status(500).json({ error: "خطأ غير متوقع", details: error.toString() });
   }
